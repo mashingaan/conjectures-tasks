@@ -1,0 +1,62 @@
+name: Erdos 317 large prime obstruction
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check the necessary congruences for equality
+        run: |
+          python3 -u - <<'PY'
+          from bisect import bisect_left
+          from math import isqrt, lcm
+
+          limit = 200000
+          prime = bytearray(b'\x01') * (limit + 1)
+          prime[:2] = b'\x00\x00'
+          for p in range(2, isqrt(limit) + 1):
+              if prime[p]:
+                  prime[p*p::p] = b'\x00' * ((limit - p*p) // p + 1)
+
+          events = []
+          for p in range(2, limit + 1):
+              if prime[p]:
+                  q = p
+                  while q <= limit:
+                      events.append((q, p))
+                      q *= p
+          events.sort()
+          rejected = bytearray(limit + 1)
+          for index, (p, base) in enumerate(events):
+              if p != base or p == 2:
+                  continue
+              stop = min(2*p, limit + 1)
+              if not rejected.count(0, p, stop):
+                  continue
+              residue = 1
+              for i in range(index):
+                  residue = residue * events[i][1] % p
+              left = p
+              end_index = bisect_left(events, (stop, 0))
+              for j in range(index + 1, end_index):
+                  right, multiplier = events[j]
+                  if residue not in (1, p - 1):
+                      rejected[left:right] = b'\x01' * (right - left)
+                  residue = residue * multiplier % p
+                  left = right
+              if residue not in (1, p - 1):
+                  rejected[left:stop] = b'\x01' * (stop - left)
+
+          L = 1
+          for n in range(1, 300):
+              L = lcm(L, n)
+              direct = any(prime[p] and (L // p) % p not in (1, p - 1)
+                           for p in range(n // 2 + 1, n + 1) if p >= 2)
+              assert bool(rejected[n]) == direct, n
+          survivors = [n for n in range(1, limit + 1) if not rejected[n]]
+          print('Survivors of all large-prime tests:', len(survivors))
+          print('Last surviving n:', survivors[-1])
+          print('Surviving values:', survivors[:100])
+          PY
