@@ -1,5 +1,12 @@
 name: Exact integer kernels public baseline
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      selector:
+        description: Target path for diagnostics
+        type: choice
+        options: [original, first, second]
+        default: original
 permissions:
   contents: read
 jobs:
@@ -19,8 +26,24 @@ jobs:
           python -m pip install --require-hashes -r requirements.txt
           python -m eik setup
       - name: Measure previously published champion
+        env:
+          SELECTOR: ${{ inputs.selector }}
         run: |
           curl --fail --silent --show-error --location https://conjectures.io/v1/competitions/exact-integer-kernels/submissions/50/source --output public-50.c
           sha256sum public-50.c
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          selector = os.environ['SELECTOR']
+          if selector != 'original':
+              path = Path('public-50.c')
+              replacement = {'first': '1', 'second': '0'}[selector]
+              content, count = re.subn(r'^#define EIK_SEL [^\n]+$', '#define EIK_SEL ' + replacement,
+                                       path.read_text(), flags=re.MULTILINE)
+              assert count == 1
+              path.write_text(content)
+          PY
           python -m eik check public-50.c
           python -m eik evaluate public-50.c --quick
