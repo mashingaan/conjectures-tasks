@@ -13,7 +13,7 @@ jobs:
           from bisect import bisect_left
           from math import isqrt, lcm
 
-          limit = 200000
+          limit = 2000000
           prime = bytearray(b'\x01') * (limit + 1)
           prime[:2] = b'\x00\x00'
           for p in range(2, isqrt(limit) + 1):
@@ -29,16 +29,22 @@ jobs:
                       q *= p
           events.sort()
           rejected = bytearray(limit + 1)
-          for index, (p, base) in enumerate(events):
-              if p != base or p == 2:
-                  continue
-              stop = min(2*p, limit + 1)
-              if not rejected.count(0, p, stop):
-                  continue
+          checked = bytearray(len(events))
+
+          def eliminate(index):
+              q, p = events[index]
+              if p == 2 or checked[index]:
+                  return
+              checked[index] = 1
+              stop = min(2*q, limit + 1)
+              if rejected.find(0, q, stop) < 0:
+                  return
               residue = 1
               for i in range(index):
-                  residue = residue * events[i][1] % p
-              left = p
+                  multiplier = events[i][1]
+                  if multiplier != p:
+                      residue = residue * multiplier % p
+              left = q
               end_index = bisect_left(events, (stop, 0))
               for j in range(index + 1, end_index):
                   right, multiplier = events[j]
@@ -49,11 +55,26 @@ jobs:
               if residue not in (1, p - 1):
                   rejected[left:stop] = b'\x01' * (stop - left)
 
+          # Sweep large overlapping intervals first so the exhaustive pass
+          # skips prime powers whose whole interval is already excluded.
+          ceiling = limit
+          while ceiling >= 8:
+              first = bisect_left(events, (ceiling * 5 // 9 + 1, 0))
+              for index in range(first, min(first + 12, len(events))):
+                  eliminate(index)
+              ceiling = ceiling * 2 // 3
+          for index in range(len(events)):
+              q, p = events[index]
+              if p == 2:
+                  continue
+              eliminate(index)
+
           L = 1
           for n in range(1, 300):
               L = lcm(L, n)
-              direct = any(prime[p] and (L // p) % p not in (1, p - 1)
-                           for p in range(n // 2 + 1, n + 1) if p >= 2)
+              direct = any((L // q) % p not in (1, p - 1)
+                           for q, p in events[:bisect_left(events, (n + 1, 0))]
+                           if 2*q > n)
               assert bool(rejected[n]) == direct, n
           survivors = [n for n in range(1, limit + 1) if not rejected[n]]
           print('Survivors of all large-prime tests:', len(survivors))
