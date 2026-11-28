@@ -31,7 +31,7 @@ jobs:
 
           cubes = [n**3 for n in range(13)]
           assert exact_witness(1729, cubes) == ((9, 10), (1, 12), 1729)
-          assert exact_witness(0, [0, 1, 1 << 64, (1 << 64) - 1]) is None
+          assert exact_witness(0, [0, 1, 1 << 64, (1 << 65) - 1]) is None
 
           values = [n**5 for n in range(limit + 1)]
           powers = np.array([v & mask for v in values], dtype=np.uint64)
