@@ -21,7 +21,7 @@ jobs:
           import os
           import numpy as np
 
-          limit = 65536
+          limit = 100000
           modulus = 9223372036854775783
           bucket = int(os.environ['BUCKET'])
 
@@ -43,24 +43,48 @@ jobs:
 
           values = [n**5 for n in range(limit + 1)]
           powers = np.array([v % modulus for v in values], dtype=np.uint64)
-          count = limit * (limit + 1) // 2
-          rows = []
-          for b in range(1, limit + 1):
-              row = powers[:b] + powers[b]
-              np.remainder(row, np.uint64(modulus), out=row)
-              rows.append(row[(row & np.uint64(7)) == bucket])
-          sums = np.concatenate(rows)
-          del rows
-          count = len(sums)
-          print('Bucket', bucket, 'contains', count, 'pairs')
-          sums.sort()
-          for start in range(0, count - 1, 1_000_000):
-              end = min(start + 1_000_000, count - 1)
-              for i in np.flatnonzero(sums[start:end] == sums[start+1:end+1]):
-                  target = int(sums[start + i])
-                  witness = exact_witness(target, values)
-                  if witness:
-                      print('WITNESS', witness)
-                      raise SystemExit
+          partition = 11 * 31
+          remainders = np.array([v % partition for v in values])
+          groups = {}
+          for r in sorted(set(remainders)):
+              groups[int(r)] = powers[remainders == r]
+          schedules = [[] for _ in range(partition)]
+          for left in groups:
+              for right in groups:
+                  if left <= right:
+                      schedules[(left + right) % partition].append((left, right))
+
+          checked = 0
+          for residue in range(bucket, partition, 8):
+              entries = schedules[residue]
+              count = 0
+              for left, right in entries:
+                  n, m = len(groups[left]), len(groups[right])
+                  count += n * m if left != right else n * (n - 1) // 2
+              if not count:
+                  continue
+              sums = np.empty(count, dtype=np.uint64)
+              offset = 0
+              for left, right in entries:
+                  a, b = groups[left], groups[right]
+                  for j, value in enumerate(b):
+                      first = a if left != right else a[:j]
+                      row = sums[offset:offset + len(first)]
+                      np.add(first, value, out=row)
+                      np.remainder(row, np.uint64(modulus), out=row)
+                      offset += len(first)
+              assert offset == count
+              sums.sort()
+              for start in range(0, count - 1, 1_000_000):
+                  end = min(start + 1_000_000, count - 1)
+                  for i in np.flatnonzero(sums[start:end] == sums[start+1:end+1]):
+                      target = int(sums[start + i])
+                      witness = exact_witness(target, values)
+                      if witness:
+                          print('WITNESS', witness)
+                          raise SystemExit
+              del sums, row
+              checked += count
+          print('Bucket', bucket, 'contains', checked, 'pairs')
           print('No quintic collisions in bucket', bucket, 'for 0 <= a < b <=', limit)
           PY
