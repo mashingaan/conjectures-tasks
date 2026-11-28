@@ -5,7 +5,7 @@ on:
       selector:
         description: Target path for diagnostics
         type: choice
-        options: [original, first, second]
+        options: [original, first, second, tanh-tiny]
         default: original
 permissions:
   contents: read
@@ -37,13 +37,21 @@ jobs:
           from pathlib import Path
 
           selector = os.environ['SELECTOR']
-          if selector != 'original':
+          if selector in {'first', 'second'}:
               path = Path('public-50.c')
               replacement = {'first': '1', 'second': '0'}[selector]
               content, count = re.subn(r'^#define EIK_SEL [^\n]+$', '#define EIK_SEL ' + replacement,
                                        path.read_text(), flags=re.MULTILINE)
               assert count == 1
               path.write_text(content)
+          elif selector == 'tanh-tiny':
+              path = Path('public-50.c')
+              content = path.read_text()
+              signature = 'uint32_t eik_tanh(uint32_t w)\n{\n'
+              tail = re.search(r'(?m)^    return t_eik_tanh\(w\)([^\n]+)$', content).group(1)
+              shortcut = '    if ((w << 1) < 0x73000000u)\n        return w' + tail + '\n'
+              assert content.count(signature) == 1
+              path.write_text(content.replace(signature, signature + shortcut))
           PY
           python -m eik check public-50.c
           python -m eik evaluate public-50.c --quick
