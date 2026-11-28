@@ -1,0 +1,72 @@
+name: Erdos 677 disjoint interval search
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Install NumPy
+        run: python3 -m pip install numpy
+      - name: Compare interval signatures and verify exact LCMs
+        run: |
+          python3 -u - <<'PY'
+          from math import isqrt, lcm
+          import numpy as np
+
+          limit = 2_000_000
+          max_length = 256
+          is_prime = np.ones(limit + 1, dtype=bool)
+          is_prime[:2] = False
+          for p in range(2, isqrt(limit) + 1):
+              if is_prime[p]:
+                  is_prime[p*p::p] = False
+
+          rng = np.random.default_rng(677)
+          value = np.zeros(limit + 1, dtype=np.uint64)
+          tags = np.zeros(max_length + 1, dtype=np.uint64)
+          for prime in np.flatnonzero(is_prime):
+              p = int(prime)
+              q = p
+              while q <= limit:
+                  tag = np.uint64(rng.bit_generator.random_raw())
+                  value[q::q] ^= tag
+                  if q <= max_length:
+                      tags[q] = tag
+                  q *= p
+
+          def check_order(k, order, same):
+              for index in np.flatnonzero(same):
+                  first = index
+                  while first and same[first - 1]:
+                      first -= 1
+                  right = int(order[index + 1])
+                  for left in order[first:index + 1]:
+                      left = int(left)
+                      if abs(left - right) >= k:
+                          if lcm(*range(left + 1, left + k + 1)) == lcm(*range(right + 1, right + k + 1)):
+                              return min(left, right), max(left, right)
+              return None
+
+          for k in range(1, max_length + 1):
+              if tags[k]:
+                  value[k::k] ^= tags[k]
+              if k == 1:
+                  continue
+              prefix = np.bitwise_xor.accumulate(value)
+              signatures = prefix[k:] ^ prefix[:-k]
+              if k == 7:
+                  assert signatures[6] == signatures[7]
+                  assert lcm(*range(7, 14)) == lcm(*range(8, 15))
+              order = np.argsort(signatures)
+              ordered = signatures[order]
+              same = ordered[1:] == ordered[:-1]
+              witness = check_order(k, order, same)
+              if witness:
+                  print('WITNESS', k, witness)
+                  raise SystemExit
+              if k % 32 == 0:
+                  print('Completed through length', k)
+          print('No disjoint equal-LCM intervals with endpoints <=', limit, 'and lengths 2 through', max_length)
+          PY
