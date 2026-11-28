@@ -1,0 +1,69 @@
+name: Erdos 672 perfect power search
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Search primitive progressions by exact prime exponents
+        run: |
+          python3 -u - <<'PY'
+          from functools import cache
+          from math import gcd, isqrt, prod
+
+          limit = 4096
+          max_k = 128
+          largest_term = limit * max_k
+          spf = list(range(largest_term + 1))
+          for p in range(2, isqrt(largest_term) + 1):
+              if spf[p] == p:
+                  for m in range(p*p, largest_term + 1, p):
+                      if spf[m] == m:
+                          spf[m] = p
+
+          @cache
+          def factor(m):
+              result = []
+              while m > 1:
+                  p = spf[m]
+                  exponent = 0
+                  while m % p == 0:
+                      m //= p
+                      exponent += 1
+                  result.append((p, exponent))
+              return tuple(result)
+
+          @cache
+          def obstructed(m):
+              return any(p >= max_k and e == 1 for p, e in factor(m))
+
+          def search(n, d, min_k):
+              exponents = {}
+              for k in range(1, max_k + 1):
+                  term = n + (k - 1) * d
+                  if obstructed(term):
+                      break
+                  for p, exponent in factor(term):
+                      exponents[p] = exponents.get(p, 0) + exponent
+                  if k >= min_k:
+                      power = gcd(*exponents.values())
+                      if power > 1:
+                          base = prod(p ** (e // power) for p, e in exponents.items())
+                          assert prod(range(n, n + d*k, d)) == base ** power
+                          yield k, power, base
+
+          assert next(search(4, 1, 1)) == (1, 2, 2)
+          assert next(search(1, 1, 2), None) is None
+          for d in range(2, limit + 1):
+              for n in range(1, limit + 1):
+                  if gcd(n, d) == 1:
+                      witness = next(search(n, d, 35), None)
+                      if witness:
+                          print('WITNESS', n, d, *witness)
+                          raise SystemExit
+              if d % 1024 == 0:
+                  print('Completed through common difference', d)
+          print('No witness for 1 <= n <= 4096, 2 <= d <= 4096, 35 <= k <= 128')
+          PY
