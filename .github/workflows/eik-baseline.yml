@@ -5,7 +5,7 @@ on:
       selector:
         description: Target path for diagnostics
         type: choice
-        options: [original, first, second, tanh-tiny, tanh-tiny-matched]
+        options: [original, first, second, tanh-tiny, tanh-tiny-matched, cold-fallback-matched]
         default: original
 permissions:
   contents: read
@@ -53,9 +53,16 @@ jobs:
               shortcut = '    if ((w << 1) < 0x73000000u)\n        return w' + tail + '\n'
               assert content.count(signature) == 1
               path.write_text(content.replace(signature, signature + shortcut))
+          elif selector == 'cold-fallback-matched':
+              path = Path('public-50.c')
+              pattern = r'(?m)^([ ]*)if \(([^\n]+)\)(?=\n\1\{\n\1 +return t_drj\()'
+              content, count = re.subn(pattern, r'\1if (__builtin_expect(!!(\2), 0))', path.read_text())
+              assert count >= 2
+              print('Reordered fallback branches:', count)
+              path.write_text(content)
           PY
           python -m eik check public-50.c
-          if [ "$SELECTOR" = tanh-tiny-matched ]
+          if [[ "$SELECTOR" == *-matched ]]
           then
             python -m eik compare public-50.c --seed 20261128 \
               --champion rv32im=reference-50.c \
