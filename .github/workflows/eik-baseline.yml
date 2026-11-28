@@ -63,25 +63,30 @@ jobs:
           elif selector == 'cortex-constants-matched':
               path = Path('public-50.c')
               content = path.read_text()
+              start = content.index('static uint32_t t_mt(')
+              end = content.index('\n}', start) + 2
+              body = content[start:end]
               replacements = [
                   ('t_mt(const struct t_mk *p,', 't_mt(uint32_t c2,'),
-                  ('t_mt(&t_rowt,', 't_mt(0u - 774570080u,'),
-                  ('t_mt(&t_rows,', 't_mt(0u - 774570081u,'),
                   ('uint32_t c1 = p->c1', 'uint32_t c1 = 23637u'),
                   ('const uint16_t *lo = p2->lo', 'const uint16_t *lo = t_exp_lo'),
                   ('uint32_t ct = p2->ct', 'uint32_t ct = 5912u'),
                   ('uint32_t K = p2->K', 'uint32_t K = 0u - 667685162u'),
-                  ('uint32_t C = p2->C', 'uint32_t C = 0u - 1488522236u'),
-                  ('return *((const uint32_t *) (((const uint8_t *) t_tanh_sg) + t_o))',
-                   'return 0x3F000000u | (t_w & 0x80000000u) | (((~t_w) >> 7) & 0x800000u)')
+                  ('uint32_t C = p2->C', 'uint32_t C = 0u - 1488522236u')
               ]
               for before, after in replacements:
-                  count = content.count(before)
-                  assert count == (2 if before == 't_mt(&t_rows,' else 1), before
-                  content = content.replace(before, after)
+                  assert body.count(before) == 1, before
+                  body = body.replace(before, after)
               for declaration in ('uint32_t c2 = p->c2', 'const struct t_mk2 *p2 = p->p2'):
-                  content, count = re.subn(r'(?m)^  ' + re.escape(declaration) + r'[^\n]+\n', '', content)
+                  body, count = re.subn(r'(?m)^  ' + re.escape(declaration) + r'[^\n]+\n', '', body)
                   assert count == 1, declaration
+              content = content[:start] + body + content[end:]
+              assert content.count('t_mt(&t_rowt,') == 1 and content.count('t_mt(&t_rows,') == 2
+              content = content.replace('t_mt(&t_rowt,', 't_mt(0u - 774570080u,')
+              content = content.replace('t_mt(&t_rows,', 't_mt(0u - 774570081u,')
+              old_return = 'return *((const uint32_t *) (((const uint8_t *) t_tanh_sg) + t_o))'
+              assert content.count(old_return) == 1
+              content = content.replace(old_return, 'return 0x3F000000u | (t_w & 0x80000000u) | (((~t_w) >> 7) & 0x800000u)')
               path.write_text(content)
           PY
           python -m eik check public-50.c
