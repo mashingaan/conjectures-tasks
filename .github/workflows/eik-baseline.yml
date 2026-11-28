@@ -5,7 +5,7 @@ on:
       selector:
         description: Target path for diagnostics
         type: choice
-        options: [original, first, second, tanh-tiny]
+        options: [original, first, second, tanh-tiny, tanh-tiny-matched]
         default: original
 permissions:
   contents: read
@@ -31,6 +31,7 @@ jobs:
         run: |
           curl --fail --silent --show-error --location https://conjectures.io/v1/competitions/exact-integer-kernels/submissions/50/source --output public-50.c
           sha256sum public-50.c
+          cp public-50.c reference-50.c
           python - <<'PY'
           import os
           import re
@@ -44,7 +45,7 @@ jobs:
                                        path.read_text(), flags=re.MULTILINE)
               assert count == 1
               path.write_text(content)
-          elif selector == 'tanh-tiny':
+          elif selector in {'tanh-tiny', 'tanh-tiny-matched'}:
               path = Path('public-50.c')
               content = path.read_text()
               signature = 'uint32_t eik_tanh(uint32_t w)\n{\n'
@@ -54,4 +55,12 @@ jobs:
               path.write_text(content.replace(signature, signature + shortcut))
           PY
           python -m eik check public-50.c
-          python -m eik evaluate public-50.c --quick
+          if [ "$SELECTOR" = tanh-tiny-matched ]
+          then
+            python -m eik compare public-50.c --seed 20261128 \
+              --champion rv32im=reference-50.c \
+              --champion thumbv6m=reference-50.c \
+              --champion overall=reference-50.c
+          else
+            python -m eik evaluate public-50.c --quick --seed 20261128
+          fi
