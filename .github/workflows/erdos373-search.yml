@@ -1,0 +1,53 @@
+name: Erdos 373 factorial witnesses
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Search exact factorial decompositions
+        run: |
+          python3 -u - <<'PY'
+          from bisect import bisect_right
+          from functools import cache
+
+          factorials = [1, 1]
+          for k in range(2, 1001):
+              factorials.append(k * factorials[-1])
+
+          @cache
+          def decompose(value, cap):
+              if value == 1:
+                  return ()
+              cap = min(cap, bisect_right(factorials, value) - 1)
+              if cap < 2 or value % 2:
+                  return None
+              for a in range(cap, 1, -1):
+                  quotient, remainder = divmod(value, factorials[a])
+                  if remainder == 0:
+                      tail = decompose(quotient, a)
+                      if tail is not None:
+                          return (a,) + tail
+              return None
+
+          def witnesses(n):
+              residual = n
+              for gap in range(2, min(32, n - 2) + 1):
+                  residual *= n - gap + 1
+                  largest = n - gap
+                  tail = decompose(residual, largest)
+                  if tail is not None:
+                      yield (largest,) + tail
+              decompose.cache_clear()
+
+          assert (14, 5, 2) in list(witnesses(16))
+          for n in range(17, 10001):
+              for witness in witnesses(n):
+                  from math import factorial, prod
+                  assert factorial(n) == prod(map(factorial, witness))
+                  print("WITNESS", n, witness)
+                  raise SystemExit
+          print("No witness for 17 <= n <= 10000 and 2 <= n - max(a) <= 32")
+          PY
