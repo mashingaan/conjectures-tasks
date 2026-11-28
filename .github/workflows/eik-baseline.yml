@@ -1,0 +1,26 @@
+name: Exact integer kernels public baseline
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: conjectures-io/exact-integer-kernels-miner
+          ref: 5a32428ad4aa23bce737d50a738ace24ddeeed2e
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bootstrap pinned evaluator
+        run: |
+          python -m pip install --require-hashes -r requirements.txt
+          python -m eik setup
+      - name: Measure previously published champion
+        run: |
+          curl --fail --silent --show-error --location https://conjectures.io/v1/competitions/exact-integer-kernels/submissions/50/source --output public-50.c
+          sha256sum public-50.c
+          python -m eik check public-50.c
+          python -m eik evaluate public-50.c --quick
