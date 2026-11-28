@@ -5,7 +5,7 @@ on:
       selector:
         description: Target path for diagnostics
         type: choice
-        options: [original, first, second, tanh-tiny, tanh-tiny-matched, cold-fallback-matched, cortex-constants-matched]
+        options: [original, first, second, tanh-tiny, tanh-tiny-matched, cold-fallback-matched, cortex-constants-matched, cortex-sign-matched, cortex-helper-matched]
         default: original
 permissions:
   contents: read
@@ -60,9 +60,10 @@ jobs:
               assert count >= 2
               print('Reordered fallback branches:', count)
               path.write_text(content)
-          elif selector == 'cortex-constants-matched':
+          elif selector in {'cortex-constants-matched', 'cortex-sign-matched', 'cortex-helper-matched'}:
               path = Path('public-50.c')
               content = path.read_text()
+              original = content
               start = content.index('static uint32_t t_mt(')
               end = content.index('\n}', start) + 2
               body = content[start:end]
@@ -84,9 +85,12 @@ jobs:
               assert content.count('t_mt(&t_rowt,') == 1 and content.count('t_mt(&t_rows,') == 2
               content = content.replace('t_mt(&t_rowt,', 't_mt(0u - 774570080u,')
               content = content.replace('t_mt(&t_rows,', 't_mt(0u - 774570081u,')
+              if selector == 'cortex-sign-matched':
+                  content = original
               old_return = 'return *((const uint32_t *) (((const uint8_t *) t_tanh_sg) + t_o))'
-              assert content.count(old_return) == 1
-              content = content.replace(old_return, 'return 0x3F000000u | (t_w & 0x80000000u) | (((~t_w) >> 7) & 0x800000u)')
+              if selector != 'cortex-helper-matched':
+                  assert content.count(old_return) == 1
+                  content = content.replace(old_return, 'return 0x3F000000u | (t_w & 0x80000000u) | (((~t_w) >> 7) & 0x800000u)')
               path.write_text(content)
           PY
           python -m eik check public-50.c
