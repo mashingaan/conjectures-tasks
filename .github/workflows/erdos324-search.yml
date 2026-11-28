@@ -6,16 +6,24 @@ jobs:
   search:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        bucket: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Install NumPy
         run: python3 -m pip install numpy
       - name: Search all pairs and verify collisions with exact integers
+        env:
+          BUCKET: ${{ matrix.bucket }}
         run: |
           python3 -u - <<'PY'
+          import os
           import numpy as np
 
-          limit = 32000
+          limit = 65536
           modulus = 9223372036854775783
+          bucket = int(os.environ['BUCKET'])
 
           def exact_witness(target, values):
               residues = {}
@@ -36,15 +44,15 @@ jobs:
           values = [n**5 for n in range(limit + 1)]
           powers = np.array([v % modulus for v in values], dtype=np.uint64)
           count = limit * (limit + 1) // 2
-          sums = np.empty(count, dtype=np.uint64)
-          offset = 0
+          rows = []
           for b in range(1, limit + 1):
-              row = sums[offset:offset + b]
-              np.add(powers[:b], powers[b], out=row)
+              row = powers[:b] + powers[b]
               np.remainder(row, np.uint64(modulus), out=row)
-              offset += b
-          assert offset == count
-          print('Sorted search over', count, 'pairs')
+              rows.append(row[(row & np.uint64(7)) == bucket])
+          sums = np.concatenate(rows)
+          del rows
+          count = len(sums)
+          print('Bucket', bucket, 'contains', count, 'pairs')
           sums.sort()
           for start in range(0, count - 1, 1_000_000):
               end = min(start + 1_000_000, count - 1)
@@ -54,5 +62,5 @@ jobs:
                   if witness:
                       print('WITNESS', witness)
                       raise SystemExit
-          print('No quintic collisions for 0 <= a < b <=', limit)
+          print('No quintic collisions in bucket', bucket, 'for 0 <= a < b <=', limit)
           PY
