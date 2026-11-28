@@ -43,22 +43,23 @@ jobs:
 
           values = [n**5 for n in range(limit + 1)]
           powers = np.array([v % modulus for v in values], dtype=np.uint64)
-          partition = 11 * 31 * 41
+          partition = 11 * 31 * 41 * 61
           remainders = np.array([v % partition for v in values])
           groups = {}
           order = np.argsort(remainders)
           keys, starts = np.unique(remainders[order], return_index=True)
           for r, indices in zip(keys, np.split(order, starts[1:])):
               groups[int(r)] = powers[indices]
-          schedules = [[] for _ in range(partition)]
+          schedules = {}
           for left in groups:
               for right in groups:
                   if left <= right:
-                      schedules[(left + right) % partition].append((left, right))
+                      residue = (left + right) % partition
+                      if residue % 8 == bucket:
+                          schedules.setdefault(residue, []).append((left, right))
 
           checked = 0
-          for residue in range(bucket, partition, 8):
-              entries = schedules[residue]
+          for residue, entries in sorted(schedules.items()):
               count = 0
               for left, right in entries:
                   n, m = len(groups[left]), len(groups[right])
