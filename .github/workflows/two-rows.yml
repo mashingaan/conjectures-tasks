@@ -1,0 +1,87 @@
+name: Check two-row bound
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover-community/mathlib4
+          ref: 6b0789bdeca4439e9192d3df66ab39fc02d7494d
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: lake exe cache get Mathlib/Data/Finset/Card.lean Mathlib/Data/Finset/Union.lean
+      - name: Verify the bound and report axioms
+        run: |
+          cat > TwoRows.lean <<'LEAN'
+          import Mathlib.Data.Finset.Card
+          import Mathlib.Data.Finset.Union
+          
+          namespace TwoRows
+          
+          variable {V : Type} [DecidableEq V] (E : V → V → Prop)
+            [DecidableRel E]
+          
+          def Independent (S : Finset V) : Prop :=
+            ∀ a ∈ S, ∀ b ∈ S, a ≠ b → ¬ E a b
+          
+          theorem extend {S : Finset V} {x : V} (symm : ∀ a b, E a b → E b a)
+              (h : Independent E S) (hx : ∀ b ∈ S, ¬ E x b) :
+              Independent E (insert x S) := by
+            intro a ha b hb hab
+            rcases Finset.mem_insert.mp ha with rfl | ha <;>
+              rcases Finset.mem_insert.mp hb with rfl | hb
+            · exact (hab rfl).elim
+            · exact hx b hb
+            · exact fun e => hx a ha (symm _ _ e)
+            · exact h a ha b hb hab
+          
+          -- T consists of the untouched anchors. U may include both private rows.
+          theorem degree_bound {r : ℕ} (T U : Finset V) (x : V)
+              (symm : ∀ a b, E a b → E b a)
+              (indCap : ∀ S : Finset V, Independent E S → S.card ≤ r)
+              (cliqueCap : ∀ S : Finset V, (∀ a ∈ S, ∀ b ∈ S, a ≠ b → E a b) → S.card ≤ r)
+              (size : T.card + 2 = r) (ind : Independent E T)
+              (xt : x ∉ T) (xu : x ∉ U) (xAvoid : ∀ b ∈ T, ¬ E x b)
+              (apart : ∀ a ∈ U, a ∉ T) (avoid : ∀ a ∈ U, ∀ b ∈ T, ¬ E a b) :
+              U.card ≤ r + (U.filter (E x)).card := by
+            have small : (U.filter (fun a => ¬ E x a)).card ≤ r := by
+              apply cliqueCap
+              intro a ha b hb hab
+              obtain ⟨au, xa⟩ := Finset.mem_filter.mp ha
+              obtain ⟨bu, xb⟩ := Finset.mem_filter.mp hb
+              by_contra ab
+              have ix := extend E symm ind xAvoid
+              have ia : Independent E (insert a (insert x T)) := by
+                apply extend E symm ix
+                intro y hy
+                rcases Finset.mem_insert.mp hy with rfl | hy
+                · exact fun e => xa (symm _ _ e)
+                · exact avoid a au y hy
+              have ib : Independent E (insert b (insert a (insert x T))) := by
+                apply extend E symm ia
+                intro y hy
+                rcases Finset.mem_insert.mp hy with rfl | hy
+                · exact fun e => ab (symm _ _ e)
+                rcases Finset.mem_insert.mp hy with rfl | hy
+                · exact fun e => xb (symm _ _ e)
+                · exact avoid b bu y hy
+              have ax : a ≠ x := fun h => xu (h ▸ au)
+              have bx : b ≠ x := fun h => xu (h ▸ bu)
+              have freshA : a ∉ insert x T := by simp [ax, apart a au]
+              have freshB : b ∉ insert a (insert x T) := by simp [hab.symm, bx, apart b bu]
+              have bad := indCap _ ib
+              rw [Finset.card_insert_of_notMem freshB, Finset.card_insert_of_notMem freshA,
+                Finset.card_insert_of_notMem xt] at bad
+              omega
+            have partition := Finset.card_filter_add_card_filter_not (s := U) (E x)
+            omega
+          
+          #print axioms degree_bound
+          end TwoRows
+          LEAN
+          lake env lean TwoRows.lean
