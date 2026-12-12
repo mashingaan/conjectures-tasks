@@ -1,0 +1,67 @@
+name: Check asymmetric list bounds
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check rational inequalities
+        shell: python
+        run: |
+          from fractions import Fraction as F
+          from math import factorial
+          R=5*10**15
+          u=F(1,R)
+          a=F(".0015")
+          M=D=F(".000004")
+          Q=2/D+(5+u)/M
+          K=300
+          l=F(".00084")
+          assert M/(F(".1")*l)+K*(u+D**2)/l**2 < F(1,8)
+          assert 1-F(".89")-D>F(".1") and 1-a+F(".00065")<1-l-D
+          assert 2*(1-a)>1+2*D+u
+          assert (2+4*D+2*u)/(1-a)-2 < F(".00303")
+          def J(c,t,z):
+              assert t*c>1+t*(t*D+u)/2
+              return ((1-a)*z+2*a+t*t*D+t*u)/c
+          def C(k):
+              return factorial(k+1)*2**k
+          fail=3*M**11*(12*C(12)+C(13)*(Q+3))/(F(".1")-11*F(".001"))**12
+          triple=3*C(3)*M**2/(F(".001")*F(".54")*F(".29"))
+          err=(Q+3)**2*u
+          def loss(z):
+              j=J(F(".8"),2,z)
+              return fail+triple+8*M*(j/F(".00065")+J(F(".25"),5,z)/F(".09"))+(2*j+8*j*j)/K
+          z=F("2")
+          for _ in range(10):
+              z=(int((loss(z)+err)*10**10)+1)*F(1,10**10)
+          e=F(".0012")
+          print("z, loss, err, triple",float(z),float(loss(z)),float(err),float(triple),flush=True)
+          assert z<e and err+fail+triple<e
+          gap=F(".028")
+          missed=J(F(".157"),7,e)
+          assert missed<gap
+          Z=36*M
+          success=1-gap-fail-triple-fail-Z/F(".021")
+          assert success>F(".964")
+          assert F(".30")+2*F(".157")<F(".89")
+          assert F("2.82")**2<8
+          new=gap-e+gap/F(".82")/F(".964")
+          c=F(".38")
+          B=F(".063")
+          assert new<B
+          delta=max(D+gap+(Q*u+B*D)/c,B+(Q*u+B*B/4)/c)
+          d=F(".075")
+          assert delta<d
+          assert 3*c>1+F("1.5")*d+F(".5")*u
+          lam=F(".164")
+          assert 4*(Q*u+B*B/4)<lam*lam/2
+          assert 6*(Q*u+D*B)<lam*lam*F(".000318")
+          assert 3*(2*M+u*u)<(lam-F(".159"))**2
+          assert 1-d-u>c
+          assert 1-d-2*c>=lam and 1-d-(F("1.12")-c)>=lam
+          assert 1+F("1.5")*d+F(".5")*u<F("1.12")
+          for key in ("Q","fail","missed","success","new","delta"):
+              print(key,float(globals()[key]))
+          
