@@ -1,0 +1,60 @@
+name: Check anchor budget
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover-community/mathlib4
+          ref: 6b0789bdeca4439e9192d3df66ab39fc02d7494d
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: lake exe cache get Mathlib/Algebra/BigOperators/Ring/Finset.lean Mathlib/Algebra/Order/BigOperators/Group/Finset.lean
+      - name: Verify anchor budget
+        run: |
+          cat > AnchorBudget.lean <<'LEAN'
+          import Mathlib.Algebra.Order.BigOperators.Group.Finset
+          import Mathlib.Algebra.BigOperators.Ring.Finset
+          
+          namespace AnchorBudget
+          
+          theorem excess_identity {ι : Type} (s : Finset ι) (d : ι → ℕ)
+              (E h : ℕ) (positive : ∀ i ∈ s, 1 ≤ d i)
+              (incidence : (∑ i ∈ s, d i) + 2 + h = s.card + E) :
+              (∑ i ∈ s, (d i - 1)) + h + 2 = E := by
+            have split : (∑ i ∈ s, d i) = (∑ i ∈ s, (d i - 1)) + s.card := by
+              calc
+                _ = ∑ i ∈ s, ((d i - 1) + 1) := by
+                  apply Finset.sum_congr rfl
+                  intro i hi
+                  exact (Nat.sub_add_cancel (positive i hi)).symm
+                _ = _ := by simp [Finset.sum_add_distrib]
+            omega
+          
+          theorem local_budget {ι : Type} (s u : Finset ι) (d : ι → ℕ)
+              (E h : ℕ) (positive : ∀ i ∈ s, 1 ≤ d i)
+              (incidence : (∑ i ∈ s, d i) + 2 + h = s.card + E)
+              (sub : u ⊆ s) (active : u.card ≤ h + 2) :
+              (∑ i ∈ u, d i) ≤ E := by
+            have b := excess_identity s d E h positive incidence
+            have m : (∑ i ∈ u, (d i - 1)) ≤ ∑ i ∈ s, (d i - 1) :=
+              Finset.sum_le_sum_of_subset_of_nonneg sub (by intros; exact Nat.zero_le _)
+            have c : (∑ i ∈ u, d i) ≤ (∑ i ∈ u, (d i - 1)) + u.card := by
+              calc
+                _ ≤ ∑ i ∈ u, ((d i - 1) + 1) := by
+                  apply Finset.sum_le_sum
+                  intro i hi
+                  omega
+                _ = _ := by simp [Finset.sum_add_distrib]
+            omega
+          
+          #print axioms excess_identity
+          #print axioms local_budget
+          end AnchorBudget
+          LEAN
+          lake env lean AnchorBudget.lean
