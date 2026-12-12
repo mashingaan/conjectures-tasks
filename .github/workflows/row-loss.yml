@@ -1,0 +1,43 @@
+name: Check row loss pair bound
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover-community/mathlib4
+          ref: 6b0789bdeca4439e9192d3df66ab39fc02d7494d
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: lake exe cache get Mathlib/Algebra/BigOperators/Ring/Finset.lean
+      - name: Verify ordered pair lemma
+        run: |
+          cat > RowLoss.lean <<'LEAN'
+          import Mathlib.Algebra.BigOperators.Ring.Finset
+          
+          namespace RowLoss
+          
+          theorem ordered_pairs {ι : Type} [DecidableEq ι] (s : Finset ι) (w : ι → ℕ)
+              (r : ℕ) (cap : ∀ i ∈ s, w i ≤ 160 * r)
+              (loss : 162 * r ≤ ∑ i ∈ s, w i) :
+              (162 * r) * (2 * r) ≤ ∑ i ∈ s, w i * (∑ j ∈ s.erase i, w j) := by
+            calc
+              _ ≤ (∑ i ∈ s, w i) * (2 * r) := Nat.mul_le_mul_right _ loss
+              _ = ∑ i ∈ s, w i * (2 * r) := Finset.sum_mul _ _ _
+              _ ≤ _ := by
+                apply Finset.sum_le_sum
+                intro i hi
+                apply Nat.mul_le_mul_left
+                have h := Finset.sum_erase_add _ w hi
+                have hc := cap i hi
+                omega
+          
+          #print axioms ordered_pairs
+          end RowLoss
+          LEAN
+          lake env lean RowLoss.lean
