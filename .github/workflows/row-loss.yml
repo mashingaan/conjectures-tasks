@@ -14,10 +14,11 @@ jobs:
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: lake exe cache get Mathlib/Algebra/BigOperators/Ring/Finset.lean
+      - run: lake exe cache get Mathlib/Algebra/BigOperators/Ring/Finset.lean Mathlib/Algebra/Order/BigOperators/Group/Finset.lean
       - name: Verify ordered pair lemma
         run: |
           cat > RowLoss.lean <<'LEAN'
+          import Mathlib.Algebra.Order.BigOperators.Group.Finset
           import Mathlib.Algebra.BigOperators.Ring.Finset
           
           namespace RowLoss
@@ -39,5 +40,6 @@ jobs:
           
           #print axioms ordered_pairs
           end RowLoss
+          
           LEAN
           lake env lean RowLoss.lean
