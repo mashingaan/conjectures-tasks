@@ -33,12 +33,12 @@ jobs:
               (h : Independent E S) (hx : ∀ b ∈ S, ¬ E x b) :
               Independent E (insert x S) := by
             intro a ha b hb hab
-            rcases Finset.mem_insert.mp ha with rfl | ha <;>
-              rcases Finset.mem_insert.mp hb with rfl | hb
+            rcases Finset.mem_insert.mp ha with rfl | haS <;>
+              rcases Finset.mem_insert.mp hb with rfl | hbS
             · exact (hab rfl).elim
-            · exact hx b hb
-            · exact fun e => hx a ha (symm _ _ e)
-            · exact h a ha b hb hab
+            · exact hx b hbS
+            · exact fun e => hx a haS (symm _ _ e)
+            · exact h a haS b hbS hab
           
           -- T consists of the untouched anchors. U may include both private rows.
           theorem degree_bound {r : ℕ} (T U : Finset V) (x : V)
