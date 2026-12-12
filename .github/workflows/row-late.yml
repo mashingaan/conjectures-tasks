@@ -1,0 +1,72 @@
+name: Check late cleaning estimates
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check rational inequalities
+        shell: python
+        run: |
+          """Endpoint checks for the late cleaning argument. All comparisons are rational."""
+          from fractions import Fraction as F
+          from math import factorial, prod
+          
+          u=F(1,8*10**11)
+          D,M,a,l,o,b,y,G=map(F,(".000043",".000052",".00362",".001175",".13",".7699",".205",".8699"))
+          C,K=F("2.501"),58
+          assert F("2.5")+u/2<C and D+G+o<=1 and a>l+D and D<=M
+          Q0=2/D+2*C/M
+          def q(w):
+              return (2-w)/D+(C+Q0**2*u/2)/M
+          Q=q(0)
+          assert Q*u<1 and 2*b>1
+          for size,s in [(l,F(2)),(o,F("1.01"))]:
+              load=F("1.01")*M/(size*o)+2*K*(u+D*D)/(size*l)
+              print("list load",float(load),flush=True)
+              assert load<1-1/s
+          h=F(".14")
+          def loss(x,k):
+              def moment(j):
+                  return factorial(j+k-1)*2**j
+              failure=C*M**4*(5*moment(5)+(Q+3)*moment(6))/prod(G-j*h for j in range(5))
+              H=x/b
+              return (failure+(moment(1)*H+moment(2)*H**2)/K
+                      +moment(2)*M*(H/(a-l-D)+x/F(".139")/(G-b)))
+          def v(c,m):
+              assert m*c>1+F(m*(m-2),2)*D+F(m-2,2)*u
+              return c-m*D/2-u/2
+          assert G>4*h and v(h,8)>F(".139") and u<h
+          t=F(".458")
+          j=F(".27")
+          assert t+2*y<G and t>j
+          B=F(".077")
+          old,new=F(".36"),F(".38")
+          so,sn=F(".23"),F(".14")
+          for w in (0,2):
+              err=(q(w)+3)**2*u
+              xmax=F(".0162")-F(".00075")*w
+              def z(x):
+                  return (x-a*w)/(1-a)
+              for x in (xmax,F(2)):
+                  assert err+loss(x,1)<z(x)
+              for x in (F(0),xmax):
+                  gamma=err+loss(x,2)-z(x)
+                  prob=1-err-2*loss(x,1)+z(x)-2*x/v(j,4)-8*C*M/(t*(t-j))
+                  deficit=x/v(y,5)-z(x)+gamma/F(".82")/F(".85")
+                  print("w,x,prob,deficit",w,float(x),float(prob),float(deficit),flush=True)
+                  assert prob>F(".85") and deficit<B
+          assert F("2.82")**2<8
+          do=D+F(".0162")/v(old,3)+(Q*u+B*D)/new
+          dn=B+(Q*u+B*B/4)/new
+          for d,c,s in [(do,old,so),(dn,new,sn)]:
+              assert 1-d-u>c and 1-d-2*c>=s
+              assert 1+F("1.5")*d+u/2<3*c
+          t0=F(".2095")
+          pair=(Q**2*u+B*B)/(2*sn*sn)
+          hit=(Q*u+B*D)*C/(sn**2*t0*(t0-y))
+          assert pair+hit<1 and M/(so-t0)**2<F(".125")
+          assert y<old and 0<y<t0<so
+          for key in ("Q","do","dn","pair","hit"):
+              print(key,float(globals()[key]))
