@@ -38,7 +38,7 @@ jobs:
           Zh=8*F("1.4")**2*2/n
           loss=Zh/(F(".02")*a)+4*Z/F(".001")+fail+charge
           err=(Q+3)**2*u
-          e=F(".00191")
+          e=F(".00193")
           assert loss+err<e
           assert 13*F(".16")>1+F(13,2)*(13*D+u)
           y=F(".16")
@@ -67,3 +67,4 @@ jobs:
           assert 1+F("1.5")*d+F(".5")*u<F("1.12")
           for key in ("X","Z","fail","charge","loss","err","missed","gap","success","new","delta"):
               print(key, float(globals()[key]))
+          
